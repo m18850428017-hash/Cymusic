@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons'
 import { BlurView } from 'expo-blur'
+import { GlassView } from 'expo-glass-effect'
 import { LinearGradient } from 'expo-linear-gradient'
 import React, { useCallback, useMemo, useRef } from 'react'
-import { Dimensions, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Dimensions, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 
 /**
@@ -28,6 +29,9 @@ const CAPSULE_H = 50
 const LENS_W = 96
 const LENS_H = 84
 const REVEAL_MS = 60
+// iOS 26+ 才有系统级液态玻璃
+const HAS_NATIVE_GLASS =
+	Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 26
 const SPRING = { stiffness: 260, damping: 20, mass: 1 }
 
 type IconName = keyof typeof Ionicons.glyphMap
@@ -51,16 +55,28 @@ type Props = {
 }
 
 /** 伪液态玻璃分层：镜面高光 + 边缘色散 + 顶边厚度 + 内反光 */
-const GlassLayers = ({ radius, strong = false }: { radius: number; strong?: boolean }) => (
+const GlassLayers = ({
+	radius,
+	strong = false,
+	lite = false,
+}: {
+	radius: number
+	strong?: boolean
+	lite?: boolean
+}) => (
 	<View style={[StyleSheet.absoluteFillObject, { borderRadius: radius, overflow: 'hidden' }]} pointerEvents="none">
-		{/* 垂直镜面高光 */}
+		{/* 垂直镜面高光（原生玻璃自带，这里减弱） */}
 		<LinearGradient
-			colors={[
-				'rgba(255,255,255,0.60)',
-				'rgba(255,255,255,0.16)',
-				'rgba(255,255,255,0.03)',
-				'rgba(255,255,255,0.12)',
-			]}
+			colors={
+				lite
+					? ['rgba(255,255,255,0.18)', 'rgba(255,255,255,0.04)', 'rgba(255,255,255,0)', 'rgba(255,255,255,0.06)']
+					: [
+							'rgba(255,255,255,0.60)',
+							'rgba(255,255,255,0.16)',
+							'rgba(255,255,255,0.03)',
+							'rgba(255,255,255,0.12)',
+						]
+			}
 			locations={[0, 0.2, 0.6, 1]}
 			start={{ x: 0.5, y: 0 }}
 			end={{ x: 0.5, y: 1 }}
@@ -228,8 +244,16 @@ export const GlassDock = ({
 	return (
 		<View style={[styles.wrap, { bottom: BOTTOM + bottomInset }]} pointerEvents="box-none">
 			<View style={[styles.bar, { width: barW }]} {...panResponder.panHandlers}>
-				<BlurView intensity={55} tint={blurTint} style={StyleSheet.absoluteFill} pointerEvents="none" />
-				<GlassLayers radius={RADIUS} />
+				{HAS_NATIVE_GLASS ? (
+					<GlassView
+						glassEffectStyle="regular"
+						style={StyleSheet.absoluteFill}
+						pointerEvents="none"
+					/>
+				) : (
+					<BlurView intensity={55} tint={blurTint} style={StyleSheet.absoluteFill} pointerEvents="none" />
+				)}
+				<GlassLayers radius={RADIUS} lite={HAS_NATIVE_GLASS} />
 
 				{/* 选中胶囊 */}
 				<View
@@ -266,8 +290,16 @@ export const GlassDock = ({
 				accessibilityRole="button"
 				accessibilityLabel="搜索"
 			>
-				<BlurView intensity={55} tint={blurTint} style={StyleSheet.absoluteFill} pointerEvents="none" />
-				<GlassLayers radius={FAB / 2} />
+				{HAS_NATIVE_GLASS ? (
+					<GlassView
+						glassEffectStyle="regular"
+						style={StyleSheet.absoluteFill}
+						pointerEvents="none"
+					/>
+				) : (
+					<BlurView intensity={55} tint={blurTint} style={StyleSheet.absoluteFill} pointerEvents="none" />
+				)}
+				<GlassLayers radius={FAB / 2} lite={HAS_NATIVE_GLASS} />
 				<Ionicons name="search" size={22} color={idleColor} />
 			</Pressable>
 		</View>
