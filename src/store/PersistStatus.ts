@@ -22,8 +22,10 @@ interface IPersistConfig {
 	'app.pluginUpdateTime': number
 	'lyric.showTranslation': boolean
 	'lyric.detailFontSize': number
-	// 歌词字体（对应 LyricFonts 里的 key）
+	// 歌词字体（对应 LyricFonts 里的 key，或自定义字体的 key）
 	'lyric.fontFamily': string
+	// 用户导入的字体
+	'lyric.customFonts': { key: string; label: string; uri: string }[]
 	'lyric.delaySeconds': number
 	'app.logo': 'Default' | 'Logo1'
 	//歌单
