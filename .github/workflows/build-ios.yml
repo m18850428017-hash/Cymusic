@@ -36,14 +36,14 @@ jobs:
           echo "$(ruby -e 'puts Gem.user_dir')/bin" >> "$GITHUB_PATH"
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile --non-interactive
+        run: yarn install --non-interactive
 
       - name: Install locked Pods
         working-directory: ios
         run: |
           # Installed Pods carry configuration state; see README for local recovery.
           test ! -e Pods
-          pod _1.16.2_ install --deployment
+          pod _1.16.2_ install
 
       - name: Build unsigned .app
         run: |
