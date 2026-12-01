@@ -10,20 +10,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 const DOCK_H = 62
 const DOCK_BOTTOM = 20
 
-const TABS: DockTab[] = [
-	{
-		key: '(songs)',
-		label: i18n.t('appTab.songs'),
-		on: 'musical-notes',
-		off: 'musical-notes-outline',
-	},
-	{ key: 'radio', label: i18n.t('appTab.radio'), on: 'radio', off: 'radio-outline' },
-	{ key: 'favorites', label: i18n.t('appTab.favorites'), on: 'heart', off: 'heart-outline' },
+// labelKey 在渲染时再翻译：模块加载时 i18n 还没初始化，会拿到英文
+const TABS: { key: string; labelKey: string; on: DockTab['on']; off: DockTab['off'] }[] = [
+	{ key: '(songs)', labelKey: 'appTab.songs', on: 'musical-notes', off: 'musical-notes-outline' },
+	{ key: 'radio', labelKey: 'appTab.radio', on: 'radio', off: 'radio-outline' },
+	{ key: 'favorites', labelKey: 'appTab.favorites', on: 'heart', off: 'heart-outline' },
 ]
 
 function DockBar({ state, navigation }: any) {
 	const { blurTint, colors } = useAppTheme()
 	const router = useRouter()
+	const { bottom } = useSafeAreaInsets()
 
 	const activeName = state.routes[state.index]?.name
 	const activeIndex = Math.max(
@@ -31,15 +28,23 @@ function DockBar({ state, navigation }: any) {
 		TABS.findIndex((tab) => tab.key === activeName),
 	)
 
+	const tabs: DockTab[] = TABS.map((tab) => ({
+		key: tab.key,
+		label: i18n.t(tab.labelKey),
+		on: tab.on,
+		off: tab.off,
+	}))
+
 	return (
 		<GlassDock
-			tabs={TABS}
+			tabs={tabs}
 			activeIndex={activeIndex}
-			onSelect={(index) => navigation.navigate(TABS[index].key)}
+			onSelect={(index) => navigation.navigate(tabs[index].key)}
 			onSearch={() => router.navigate('/search')}
 			blurTint={blurTint}
 			activeColor={colors.primary}
 			idleColor={colors.textMuted}
+			bottomInset={bottom}
 		/>
 	)
 }
@@ -52,7 +57,7 @@ const TabsNavigation = () => {
 			position: 'absolute' as const,
 			left: 18,
 			right: 18,
-			bottom: bottom + DOCK_BOTTOM + DOCK_H + 10,
+			bottom: bottom + DOCK_BOTTOM + DOCK_H + 8,
 		}),
 		[bottom],
 	)
