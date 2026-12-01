@@ -54,6 +54,7 @@ type Props = {
 	activeColor: string
 	idleColor: string
 	bottomInset?: number
+	onToggleVariant?: () => void
 }
 
 /** 伪液态玻璃分层：镜面高光 + 边缘色散 + 顶边厚度 + 内反光 */
@@ -164,6 +165,7 @@ export const GlassDock = ({
 	activeColor,
 	idleColor,
 	bottomInset = 0,
+	onToggleVariant,
 }: Props) => {
 	const width = Dimensions.get('window').width
 	const barW = width - SIDE * 2 - FAB - GAP
@@ -296,7 +298,7 @@ export const GlassDock = ({
 			>
 				{HAS_NATIVE_GLASS ? (
 					<GlassView
-						glassEffectStyle="regular"
+						glassEffectStyle="clear"
 						style={StyleSheet.absoluteFill}
 						pointerEvents="none"
 					/>
@@ -361,12 +363,14 @@ export const GlassDock = ({
 			<Pressable
 				style={[styles.fab, HAS_NATIVE_GLASS && { backgroundColor: 'transparent' }]}
 				onPress={onSearch}
+				onLongPress={onToggleVariant}
+				delayLongPress={600}
 				accessibilityRole="button"
 				accessibilityLabel="搜索"
 			>
 				{HAS_NATIVE_GLASS ? (
 					<GlassView
-						glassEffectStyle="regular"
+						glassEffectStyle="clear"
 						style={StyleSheet.absoluteFill}
 						pointerEvents="none"
 					/>
