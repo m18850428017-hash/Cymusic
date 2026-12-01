@@ -1,11 +1,16 @@
 import { Ionicons } from '@expo/vector-icons'
 import { BlurView } from 'expo-blur'
 import { LinearGradient } from 'expo-linear-gradient'
-import React, { useCallback, useMemo } from 'react'
-import { Dimensions, Pressable, StyleSheet, Text, View } from 'react-native'
-import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import React, { useCallback, useMemo, useRef } from 'react'
+import {
+	Dimensions,
+	PanResponder,
+	Pressable,
+	StyleSheet,
+	Text,
+	View,
+} from 'react-native'
 import Animated, {
-	runOnJS,
 	useAnimatedStyle,
 	useSharedValue,
 	withSpring,
@@ -16,10 +21,11 @@ import Animated, {
  *
  * - 底栏：高 62、圆角 31、左右 18、离底 20（+ 安全区）
  * - 选中项后面 64×50 浅色胶囊
- * - 长按 180ms → 胶囊弹成 96×84 透镜（放在底栏外层，才不会被裁）
- * - 拖动跟手、按速度拉长，松手吸附最近项再缩回
+ * - 长按 200ms → 胶囊弹成 96×84 透镜（放在底栏外层，不会被裁）
+ * - 拖动跟手，松手吸附最近项再缩回
  *
- * 注意：透镜的放大/折射/彩边需要着色器采样背景，纯 RN 做不到。
+ * 手势用 RN 的 PanResponder：不依赖 GestureHandlerRootView，
+ * 在 react-navigation 的自定义 tabBar 里也能稳定拿到触摸。
  */
 
 const BAR_H = 62
@@ -32,6 +38,7 @@ const CAPSULE_W = 64
 const CAPSULE_H = 50
 const LENS_W = 96
 const LENS_H = 84
+const REVEAL_MS = 60
 const SPRING = { stiffness: 260, damping: 20, mass: 1 }
 
 type IconName = keyof typeof Ionicons.glyphMap
@@ -67,78 +74,94 @@ export const GlassDock = ({
 	const width = Dimensions.get('window').width
 	const barW = width - SIDE * 2 - FAB - GAP
 	const slotW = barW / tabs.length
-	// 相对底栏左边缘的坐标，不要再加 SIDE
-	const centerOf = useCallback((index: number) => slotW * (index + 0.5), [slotW])
 
 	const lensA = useSharedValue(0)
-	const lensX = useSharedValue(centerOf(activeIndex))
-	const startX = useSharedValue(0)
+	const lensX = useSharedValue(slotW * (activeIndex + 0.5))
 	const stretch = useSharedValue(1)
 
-	const openLens = useCallback(() => {
-		startX.value = centerOf(activeIndex)
-		lensX.value = centerOf(activeIndex)
-		lensA.value = withSpring(1, SPRING)
-	}, [activeIndex, centerOf, lensA, lensX, startX])
+	const openRef = useRef(false)
+	const downXRef = useRef(0)
+	const baseXRef = useRef(0)
+	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-	const selectIndex = useCallback(
-		(index: number) => {
-			const i = Math.max(0, Math.min(tabs.length - 1, index))
-			onSelect(i)
-		},
-		[onSelect, tabs.length],
+	const clampX = useCallback(
+		(x: number) => Math.max(slotW * 0.5, Math.min(barW - slotW * 0.5, x)),
+		[barW, slotW],
 	)
 
-	const gesture = useMemo(() => {
-		const tap = Gesture.Tap()
-			.maxDuration(300)
-			.onEnd((event, success) => {
-				'worklet'
-				if (!success) return
-				const idx = Math.max(
-					0,
-					Math.min(tabs.length - 1, Math.floor(event.x / slotW)),
-				)
-				runOnJS(selectIndex)(idx)
-			})
+	const openLens = useCallback(
+		(x: number) => {
+			openRef.current = true
+			baseXRef.current = clampX(x)
+			lensX.value = baseXRef.current
+			lensA.value = withSpring(1, SPRING)
+		},
+		[clampX, lensA, lensX],
+	)
 
-		const pan = Gesture.Pan()
-			.activateAfterLongPress(180)
-			.onStart(() => {
-				'worklet'
-				runOnJS(openLens)()
-			})
-			.onUpdate((event) => {
-				'worklet'
-				const next = Math.max(
-					slotW * 0.5,
-					Math.min(barW - slotW * 0.5, startX.value + event.translationX),
-				)
-				lensX.value = next
-				stretch.value = Math.min(1.35, 1 + (Math.abs(event.velocityX) / 8000) * 0.35)
-			})
-			.onEnd((event) => {
-				'worklet'
-				const next = Math.max(
-					slotW * 0.5,
-					Math.min(barW - slotW * 0.5, startX.value + event.translationX),
-				)
-				const idx = Math.max(
-					0,
-					Math.min(tabs.length - 1, Math.round(next / slotW - 0.5)),
-				)
-				lensX.value = withSpring(slotW * (idx + 0.5), SPRING)
-				lensA.value = withSpring(0, SPRING)
-				stretch.value = withSpring(1, SPRING)
-				runOnJS(selectIndex)(idx)
-			})
-			.onFinalize(() => {
-				'worklet'
-				stretch.value = withSpring(1, SPRING)
-			})
+	const closeLens = useCallback(() => {
+		openRef.current = false
+		lensA.value = withSpring(0, SPRING)
+		stretch.value = withSpring(1, SPRING)
+	}, [lensA, stretch])
 
-		return Gesture.Exclusive(pan, tap)
-	}, [barW, lensA, lensX, openLens, selectIndex, slotW, startX, stretch, tabs.length])
+	const panResponder = useMemo(
+		() =>
+			PanResponder.create({
+				onStartShouldSetPanResponder: () => true,
+				onMoveShouldSetPanResponder: () => true,
+				onPanResponderTerminationRequest: () => false,
+				onPanResponderGrant: (event) => {
+					const x = event.nativeEvent.locationX
+					downXRef.current = x
+					baseXRef.current = clampX(x)
+					lensX.value = baseXRef.current
+					if (timerRef.current) clearTimeout(timerRef.current)
+					// 按下 60ms 就亮出来；只要手指一动，move 里会立刻亮
+					timerRef.current = setTimeout(() => {
+						openLens(downXRef.current)
+					}, REVEAL_MS)
+				},
+				onPanResponderMove: (_event, gesture) => {
+					// 一移动就立刻进入拖动，不等计时器
+					if (!openRef.current && Math.abs(gesture.dx) > 3) {
+						if (timerRef.current) clearTimeout(timerRef.current)
+						openLens(downXRef.current)
+					}
+					if (!openRef.current) return
+					const next = clampX(baseXRef.current + gesture.dx)
+					lensX.value = next
+					stretch.value = Math.min(
+						1.35,
+						1 + (Math.abs(gesture.vx) / 8) * 0.35,
+					)
+				},
+				onPanResponderRelease: (_event, gesture) => {
+					if (timerRef.current) clearTimeout(timerRef.current)
+					if (openRef.current) {
+						const next = clampX(baseXRef.current + gesture.dx)
+						const idx = Math.max(
+							0,
+							Math.min(tabs.length - 1, Math.round(next / slotW - 0.5)),
+						)
+						lensX.value = withSpring(slotW * (idx + 0.5), SPRING)
+						onSelect(idx)
+						closeLens()
+					} else {
+						const idx = Math.max(
+							0,
+							Math.min(tabs.length - 1, Math.floor(downXRef.current / slotW)),
+						)
+						onSelect(idx)
+					}
+				},
+				onPanResponderTerminate: () => {
+					if (timerRef.current) clearTimeout(timerRef.current)
+					closeLens()
+				},
+			}),
+		[clampX, closeLens, lensX, onSelect, openLens, slotW, stretch, tabs.length],
+	)
 
 	const lensStyle = useAnimatedStyle(() => {
 		const a = lensA.value
@@ -163,47 +186,46 @@ export const GlassDock = ({
 
 	return (
 		<View style={[styles.wrap, { bottom: BOTTOM + bottomInset }]} pointerEvents="box-none">
-			<GestureDetector gesture={gesture}>
-				<View style={[styles.bar, { width: barW }]}>
-					<BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
-					<LinearGradient
-						colors={['rgba(255,255,255,0.14)', 'rgba(255,255,255,0.02)', 'rgba(255,255,255,0.06)']}
-						start={{ x: 0, y: 0 }}
-						end={{ x: 1, y: 1 }}
-						style={StyleSheet.absoluteFill}
-						pointerEvents="none"
-					/>
-					<View style={styles.rim} pointerEvents="none" />
-
-					{/* 选中胶囊：放在底栏内部，位置相对底栏左边缘 */}
-					<View
-						style={[styles.capsule, { left: centerOf(activeIndex) - CAPSULE_W / 2 }]}
-						pointerEvents="none"
-					/>
-
-					{tabs.map((tab, index) => {
-						const focused = index === activeIndex
-						const color = focused ? activeColor : idleColor
-						return (
-							<View key={tab.key} style={[styles.tab, { width: slotW }]} pointerEvents="none">
-								<Ionicons name={focused ? tab.on : tab.off} size={22} color={color} />
-								<Text style={[styles.label, { color }]} numberOfLines={1}>
-									{tab.label}
-								</Text>
-							</View>
-						)
-					})}
-				</View>
-			</GestureDetector>
-
-			{/* 透镜：在底栏外面，才能上下凸出 11px 不被裁 */}
-			<Animated.View style={[styles.lens, lensStyle]} pointerEvents="none">
-				<BlurView intensity={90} tint="dark" style={StyleSheet.absoluteFill} />
+			<View style={[styles.bar, { width: barW }]} {...panResponder.panHandlers}>
+				<BlurView intensity={55} tint={blurTint} style={StyleSheet.absoluteFill} pointerEvents="none" />
 				<LinearGradient
-					colors={['rgba(255,255,255,0.4)', 'rgba(255,255,255,0.05)', 'rgba(255,255,255,0.18)']}
+					colors={['rgba(255,255,255,0.34)', 'rgba(255,255,255,0.10)', 'rgba(255,255,255,0.22)']}
 					start={{ x: 0, y: 0 }}
 					end={{ x: 1, y: 1 }}
 					style={StyleSheet.absoluteFill}
+					pointerEvents="none"
+				/>
+				<View style={styles.rim} pointerEvents="none" />
+
+				{/* 选中胶囊 */}
+				<View
+					style={[styles.capsule, { left: slotW * (activeIndex + 0.5) - CAPSULE_W / 2 }]}
+					pointerEvents="none"
+				/>
+
+				{tabs.map((tab, index) => {
+					const focused = index === activeIndex
+					const color = focused ? activeColor : idleColor
+					return (
+						<View key={tab.key} style={[styles.tab, { width: slotW }]} pointerEvents="none">
+							<Ionicons name={focused ? tab.on : tab.off} size={22} color={color} />
+							<Text style={[styles.label, { color }]} numberOfLines={1}>
+								{tab.label}
+							</Text>
+						</View>
+					)
+				})}
+			</View>
+
+			{/* 透镜：在底栏外面，上下各凸 11 */}
+			<Animated.View style={[styles.lens, lensStyle]} pointerEvents="none">
+				<BlurView intensity={80} tint={blurTint} style={StyleSheet.absoluteFill} pointerEvents="none" />
+				<LinearGradient
+					colors={['rgba(255,255,255,0.5)', 'rgba(255,255,255,0.12)', 'rgba(255,255,255,0.3)']}
+					start={{ x: 0, y: 0 }}
+					end={{ x: 1, y: 1 }}
+					style={StyleSheet.absoluteFill}
+					pointerEvents="none"
 				/>
 				<View style={styles.lensRim} pointerEvents="none" />
 				<Animated.View style={lensIconStyle}>
@@ -217,12 +239,13 @@ export const GlassDock = ({
 				accessibilityRole="button"
 				accessibilityLabel="搜索"
 			>
-				<BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+				<BlurView intensity={55} tint={blurTint} style={StyleSheet.absoluteFill} pointerEvents="none" />
 				<LinearGradient
-					colors={['rgba(255,255,255,0.14)', 'rgba(255,255,255,0.02)', 'rgba(255,255,255,0.06)']}
+					colors={['rgba(255,255,255,0.34)', 'rgba(255,255,255,0.10)', 'rgba(255,255,255,0.22)']}
 					start={{ x: 0, y: 0 }}
 					end={{ x: 1, y: 1 }}
 					style={StyleSheet.absoluteFill}
+					pointerEvents="none"
 				/>
 				<View style={styles.rim} pointerEvents="none" />
 				<Ionicons name="search" size={22} color={idleColor} />
@@ -245,18 +268,18 @@ const styles = StyleSheet.create({
 		borderRadius: RADIUS,
 		overflow: 'hidden',
 		flexDirection: 'row',
-		backgroundColor: 'rgba(18,18,20,0.52)',
+		backgroundColor: 'rgba(255,255,255,0.12)',
 		shadowColor: '#000',
-		shadowOpacity: 0.24,
-		shadowRadius: 20,
-		shadowOffset: { width: 0, height: 10 },
-		elevation: 10,
+		shadowOpacity: 0.16,
+		shadowRadius: 18,
+		shadowOffset: { width: 0, height: 8 },
+		elevation: 8,
 	},
 	rim: {
 		...StyleSheet.absoluteFillObject,
 		borderRadius: RADIUS,
 		borderWidth: StyleSheet.hairlineWidth,
-		borderColor: 'rgba(255,255,255,0.42)',
+		borderColor: 'rgba(255,255,255,0.65)',
 	},
 	capsule: {
 		position: 'absolute',
@@ -264,7 +287,7 @@ const styles = StyleSheet.create({
 		width: CAPSULE_W,
 		height: CAPSULE_H,
 		borderRadius: CAPSULE_H / 2,
-		backgroundColor: 'rgba(255,255,255,0.16)',
+		backgroundColor: 'rgba(255,255,255,0.38)',
 	},
 	tab: {
 		height: BAR_H,
@@ -283,18 +306,18 @@ const styles = StyleSheet.create({
 		overflow: 'hidden',
 		alignItems: 'center',
 		justifyContent: 'center',
-		backgroundColor: 'rgba(18,18,20,0.45)',
+		backgroundColor: 'rgba(255,255,255,0.2)',
 		shadowColor: '#000',
-		shadowOpacity: 0.3,
-		shadowRadius: 24,
-		shadowOffset: { width: 0, height: 12 },
-		elevation: 14,
+		shadowOpacity: 0.22,
+		shadowRadius: 22,
+		shadowOffset: { width: 0, height: 10 },
+		elevation: 12,
 	},
 	lensRim: {
 		...StyleSheet.absoluteFillObject,
 		borderRadius: LENS_H / 2,
 		borderWidth: StyleSheet.hairlineWidth,
-		borderColor: 'rgba(255,255,255,0.6)',
+		borderColor: 'rgba(255,255,255,0.8)',
 	},
 	fab: {
 		width: FAB,
@@ -303,11 +326,11 @@ const styles = StyleSheet.create({
 		overflow: 'hidden',
 		alignItems: 'center',
 		justifyContent: 'center',
-		backgroundColor: 'rgba(18,18,20,0.52)',
+		backgroundColor: 'rgba(255,255,255,0.12)',
 		shadowColor: '#000',
-		shadowOpacity: 0.24,
-		shadowRadius: 20,
-		shadowOffset: { width: 0, height: 10 },
-		elevation: 10,
+		shadowOpacity: 0.16,
+		shadowRadius: 18,
+		shadowOffset: { width: 0, height: 8 },
+		elevation: 8,
 	},
 })
