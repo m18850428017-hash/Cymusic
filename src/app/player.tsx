@@ -1,4 +1,9 @@
-import Lyric from '@/components/lyric'
+import Lyric, { LYRIC_FONTS } from '@/components/lyric'
+import {
+	getCustomFonts,
+	importCustomFont,
+	removeCustomFont,
+} from '@/helpers/customFonts'
 import { MovingText } from '@/components/MovingText'
 import { PlayerControls } from '@/components/PlayerControls'
 import { PlayerProgressBar } from '@/components/PlayerProgressbar'
@@ -329,6 +334,54 @@ const PlayerScreenContent = () => {
 		const currentFontSize = PersistStatus.get('lyric.detailFontSize') ?? 1
 		PersistStatus.set('lyric.detailFontSize', currentFontSize + 1 > 3 ? 3 : currentFontSize + 1)
 	}, [])
+
+	const handleLyricFontPick = useCallback(() => {
+		const current = PersistStatus.get('lyric.fontFamily') ?? 'system'
+		const custom = getCustomFonts()
+
+		const removeMenu = () => {
+			const list = getCustomFonts()
+			if (!list.length) return
+			Alert.alert('删除自定义字体', '删除后需要重新导入', [
+				...list.map((font) => ({
+					text: font.label,
+					style: 'destructive' as const,
+					onPress: () => {
+						removeCustomFont(font.key).catch((error) => {
+							console.log('[customFonts] remove failed', error)
+						})
+					},
+				})),
+				{ text: '取消', style: 'cancel' as const },
+			])
+		}
+
+		const doImport = () => {
+			importCustomFont()
+				.then((font) => {
+					if (font) {
+						PersistStatus.set('lyric.fontFamily', font.key)
+					}
+				})
+				.catch((error) => {
+					Alert.alert('导入失败', String(error?.message ?? error))
+				})
+		}
+
+		Alert.alert('歌词字体', '选一个字体，立即生效', [
+			...LYRIC_FONTS.map((font) => ({
+				text: font.label + (font.key === current ? ' ✓' : ''),
+				onPress: () => PersistStatus.set('lyric.fontFamily', font.key),
+			})),
+			...custom.map((font) => ({
+				text: '★ ' + font.label + (font.key === current ? ' ✓' : ''),
+				onPress: () => PersistStatus.set('lyric.fontFamily', font.key),
+			})),
+			{ text: '＋ 导入字体文件…', onPress: doImport },
+			...(custom.length ? [{ text: '删除自定义字体…', onPress: removeMenu }] : []),
+			{ text: '取消', style: 'cancel' as const },
+		])
+	}, [])
 	function formatLyricDelay(delaySeconds: number): string {
 		const normalized = Math.abs(delaySeconds) < 0.05 ? 0 : delaySeconds
 		const rounded = Math.round(normalized * 10) / 10
@@ -434,6 +487,19 @@ const PlayerScreenContent = () => {
 								<MaterialCommunityIcons
 									name="format-font-size-increase"
 									size={30}
+									color={colors.text}
+									accessible={false}
+								/>
+							</TouchableOpacity>
+							<TouchableOpacity
+								style={styles.lyricToolbarButton}
+								onPress={handleLyricFontPick}
+								accessibilityRole="button"
+								accessibilityLabel="歌词字体"
+							>
+								<MaterialCommunityIcons
+									name="format-text"
+									size={28}
 									color={colors.text}
 									accessible={false}
 								/>

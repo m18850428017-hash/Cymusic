@@ -16,6 +16,7 @@ import {
 import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent'
 import { StatusBar } from 'expo-status-bar'
 import { useCallback, useEffect, useMemo } from 'react'
+import { ensureCustomFontsLoaded } from '@/helpers/customFonts'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import Toast, { BaseToast, ErrorToast } from 'react-native-toast-message'
@@ -36,6 +37,11 @@ const App = () => {
 	useLogTrackPlayerState()
 	useEffect(() => {
 		void LyricManager.setup()
+	}, [])
+
+	useEffect(() => {
+		// 重新注册用户导入的字体（iOS 重启后需要）
+		ensureCustomFontsLoaded().catch(() => {})
 	}, [])
 	return (
 		<ShareIntentProvider
