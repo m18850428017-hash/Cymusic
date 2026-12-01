@@ -40,10 +40,10 @@ const fontSizeMap = {
 // 可选的歌词字体。全是 iOS 自带字体，不需要打包字体文件。
 export const LYRIC_FONTS = [
 	{ key: 'system', label: '默认（苹方）', family: undefined as string | undefined },
-	{ key: 'songti', label: '宋体', family: 'Songti SC' },
-	{ key: 'kaiti', label: '楷体', family: 'Kaiti SC' },
-	{ key: 'yuanti', label: '圆体', family: 'Yuanti SC' },
-	{ key: 'hiragino', label: '冬青黑体', family: 'Hiragino Sans GB' },
+	{ key: 'songti', label: '宋体', family: 'STSongti-SC-Regular' },
+	{ key: 'kaiti', label: '楷体', family: 'STKaiti-SC-Regular' },
+	{ key: 'yuanti', label: '圆体', family: 'STYuanti-SC-Regular' },
+	{ key: 'hiragino', label: '冬青黑体', family: 'HiraginoSansGB-W3' },
 	{ key: 'georgia', label: '衬线（英文）', family: 'Georgia' },
 ]
 
@@ -66,10 +66,16 @@ export default function Lyric(_props: IProps) {
 	const fontSizeKey = PersistStatus.useValue('lyric.detailFontSize', 1)
 	const fontFamilyKey = PersistStatus.useValue('lyric.fontFamily', 'system')
 	const fontSizeStyle = useMemo(() => {
-		const font = LYRIC_FONTS.find((item) => item.key === fontFamilyKey) || LYRIC_FONTS[0]
+		const builtin = LYRIC_FONTS.find((item) => item.key === fontFamilyKey)
+		// 内置字体查表；导入的字体直接拿 key 当 fontFamily（expo-font 注册用的就是它）
+		const family = builtin
+			? builtin.family
+			: fontFamilyKey && fontFamilyKey !== 'system'
+				? String(fontFamilyKey)
+				: undefined
 		return {
 			fontSize: fontSizeMap[fontSizeKey!],
-			...(font.family ? { fontFamily: font.family } : {}),
+			...(family ? { fontFamily: family } : {}),
 		}
 	}, [fontSizeKey, fontFamilyKey])
 
@@ -269,7 +275,12 @@ export default function Lyric(_props: IProps) {
 						<ActivityIndicator size="large" color={colors.loading} />
 					</View>
 				) : lyrics?.length ? (
+					<>
+					<Text style={{ fontSize: 11, opacity: 0.45, textAlign: 'center', marginBottom: 4 }}>
+						{`字体: ${String(fontFamilyKey)} → ${fontSizeStyle.fontFamily ?? 'system'}`}
+					</Text>
 					<LyricFlatList
+						key={String(fontFamilyKey)}
 						ref={(_) => {
 							listRef.current = _
 						}}
@@ -296,6 +307,7 @@ export default function Lyric(_props: IProps) {
 					getItemLayout={getItemLayout}
 					renderItem={renderLyricItem}
 					/>
+					</>
 				) : (
 					<View style={styles.fullCenter}>
 						<Text style={[styles.white, fontSizeStyle]}>暂无歌词</Text>
