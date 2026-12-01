@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
+import { Canvas } from '@shopify/react-native-skia'
 import { BlurView } from 'expo-blur'
 import { GlassView } from 'expo-glass-effect'
 import { LinearGradient } from 'expo-linear-gradient'
@@ -283,6 +284,8 @@ export const GlassDock = ({
 
 	return (
 		<View style={[styles.wrap, { bottom: BOTTOM + bottomInset }]} pointerEvents="box-none">
+			{/* 探针：验证 Skia 原生库链接正常，不参与视觉 */}
+			<Canvas style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }} pointerEvents="none" />
 			<View
 				style={[
 					styles.bar,
