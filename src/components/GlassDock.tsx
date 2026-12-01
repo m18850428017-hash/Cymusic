@@ -26,8 +26,8 @@ const GAP = 8
 const RADIUS = BAR_H / 2
 const CAPSULE_W = 64
 const CAPSULE_H = 50
-const LENS_W = 96
-const LENS_H = 84
+const LENS_W = 92
+const LENS_H = 76
 const REVEAL_MS = 60
 // iOS 26+ 才有系统级液态玻璃
 const HAS_NATIVE_GLASS =
@@ -288,8 +288,16 @@ export const GlassDock = ({
 
 			{/* 透镜：在底栏外面，上下各凸 11 */}
 			<Animated.View style={[styles.lens, lensStyle]} pointerEvents="none">
-				<BlurView intensity={80} tint={blurTint} style={StyleSheet.absoluteFill} pointerEvents="none" />
-				<GlassLayers radius={LENS_H / 2} strong />
+				<BlurView intensity={35} tint={blurTint} style={StyleSheet.absoluteFill} pointerEvents="none" />
+				{/* 透镜高光：只留顶部一线，其余保持透明 */}
+				<LinearGradient
+					colors={['rgba(255,255,255,0.22)', 'rgba(255,255,255,0.02)', 'rgba(255,255,255,0.06)']}
+					start={{ x: 0.5, y: 0 }}
+					end={{ x: 0.5, y: 1 }}
+					style={[StyleSheet.absoluteFillObject, { borderRadius: LENS_H / 2 }]}
+					pointerEvents="none"
+				/>
+				<View style={styles.lensRing} pointerEvents="none" />
 				<Animated.View style={lensIconStyle}>
 					<Ionicons name={tabs[activeIndex]?.on ?? 'ellipse'} size={24} color={activeColor} />
 				</Animated.View>
@@ -363,12 +371,24 @@ const styles = StyleSheet.create({
 		overflow: 'hidden',
 		alignItems: 'center',
 		justifyContent: 'center',
-		backgroundColor: 'rgba(255,255,255,0.22)',
-		shadowColor: '#000',
-		shadowOpacity: 0.22,
-		shadowRadius: 22,
-		shadowOffset: { width: 0, height: 10 },
+		backgroundColor: 'transparent',
+		borderWidth: 1.5,
+		borderColor: 'rgba(255,255,255,0.55)',
+		shadowColor: '#fff',
+		shadowOpacity: 0.35,
+		shadowRadius: 14,
+		shadowOffset: { width: 0, height: 0 },
 		elevation: 12,
+	},
+	lensRing: {
+		position: 'absolute',
+		left: 0,
+		right: 0,
+		top: 0,
+		bottom: 0,
+		borderRadius: LENS_H / 2,
+		borderWidth: 1,
+		borderColor: 'rgba(255,255,255,0.22)',
 	},
 	fab: {
 		width: FAB,
