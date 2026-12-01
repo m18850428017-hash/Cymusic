@@ -450,45 +450,57 @@ export async function getMusicByAlbumId(albumMid: string, singerName: string): P
 		logError('Error get music by album ID:', error)
 	}
 }
+const singerMidCache = new Map<string, { mid: string | null; at: number }>()
+const SINGER_CACHE_OK = 24 * 60 * 60 * 1000
+const SINGER_CACHE_FAIL = 5 * 60 * 1000
+
 export async function getSingerMidBySingerName(singerName: string) {
-	// 去除歌手名称中的空格
-	const url = `https://c.y.qq.com/soso/fcgi-bin/client_search_cp?p=1&n=2&w=${encodeURIComponent(singerName)}&format=json`
+	const now = Date.now()
+	const cached = singerMidCache.get(singerName)
+	if (cached && now - cached.at < (cached.mid ? SINGER_CACHE_OK : SINGER_CACHE_FAIL)) {
+		return cached.mid
+	}
+
+	// QQ 的 client_search_cp 已下线（500），改用 smartbox
+	const url = `https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg?key=${encodeURIComponent(
+		singerName,
+	)}&format=json`
 	try {
-		// console.log('singerName++', singerName)
-		const response = await fetch(url)
+		const response = await fetch(url, {
+			headers: {
+				Referer: 'https://y.qq.com/',
+				'User-Agent':
+					'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+			},
+		})
 		if (!response.ok) {
-			throw new Error('Network response was not ok')
+			throw new Error(`smartbox ${response.status}`)
 		}
 		const results = await response.json()
-		if (results.code !== 0 || !results.data || !results.data.song || !results.data.song.list) {
+		if (results.code !== 0 || !results.data) {
 			throw new Error('Invalid response structure')
 		}
-
-		const songList = results.data.song.list
-		// logInfo(songList)
-
-		// 查找匹配歌手名和歌曲名的项
-		for (const song of songList) {
-			// 在歌手列表中查找匹配的歌手
-			// 先尝试完全匹配
-			const exactMatch = song.singer.find((s) => s.name.toLowerCase() === singerName.toLowerCase())
-			if (exactMatch) {
-				return exactMatch.mid
-			}
-			// 如果没有完全匹配，再尝试模糊匹配
-			const matchingSinger = song.singer.find(
-				(s) => similarity(s.name, singerName) > 0.3, // 0.7 是相似度阈值，可以根据需要调整
-			)
-			if (matchingSinger) {
-				logInfo('模糊匹配歌手:', matchingSinger.name)
-				return matchingSinger.mid
+		const list: { name?: string; mid?: string }[] = results.data?.singer?.itemlist ?? []
+		const lower = singerName.toLowerCase()
+		for (const item of list) {
+			if (item?.mid && (item.name ?? '').toLowerCase() === lower) {
+				singerMidCache.set(singerName, { mid: item.mid, at: now })
+				return item.mid
 			}
 		}
-
+		for (const item of list) {
+			if (item?.mid && similarity(item.name ?? '', singerName) > 0.3) {
+				logInfo('模糊匹配歌手:', item.name)
+				singerMidCache.set(singerName, { mid: item.mid, at: now })
+				return item.mid
+			}
+		}
 		logInfo(`没有找到歌手 ${singerName} `)
+		singerMidCache.set(singerName, { mid: null, at: now })
 		return null
 	} catch (error) {
 		logError('请求出错 of getSingerMidBySongName:', error)
+		singerMidCache.set(singerName, { mid: null, at: now })
 		return null
 	}
 }
