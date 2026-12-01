@@ -14,14 +14,12 @@ import Animated, {
 /**
  * 悬浮液态玻璃底栏
  *
- * - 底栏：高 62、圆角 31、左右 18、离底 20；BlurView + 细高光边
- * - 选中项后面一颗浅色小胶囊
- * - 长按选中项 → 胶囊弹成 96×84 的透镜（比底栏高，上下各凸 11）
- * - 拖动跟手、按速度轻微拉长，松手按最近项吸附（刚度 260）再缩回
+ * - 底栏：高 62、圆角 31、左右 18、离底 20（+ 安全区）
+ * - 选中项后面 64×50 浅色胶囊
+ * - 长按 180ms → 胶囊弹成 96×84 透镜（放在底栏外层，才不会被裁）
+ * - 拖动跟手、按速度拉长，松手吸附最近项再缩回
  *
- * 说明：透镜里的「放大 / 折射 / 彩边」要对着背景重新采样，
- * 需要 react-native-skia 的 RuntimeShader，纯 RN 做不到；
- * 这里先落地玻璃、胶囊、透镜几何与手势动画。
+ * 注意：透镜的放大/折射/彩边需要着色器采样背景，纯 RN 做不到。
  */
 
 const BAR_H = 62
@@ -53,6 +51,7 @@ type Props = {
 	blurTint: any
 	activeColor: string
 	idleColor: string
+	bottomInset?: number
 }
 
 export const GlassDock = ({
@@ -63,11 +62,13 @@ export const GlassDock = ({
 	blurTint,
 	activeColor,
 	idleColor,
+	bottomInset = 0,
 }: Props) => {
 	const width = Dimensions.get('window').width
 	const barW = width - SIDE * 2 - FAB - GAP
 	const slotW = barW / tabs.length
-	const centerOf = useCallback((index: number) => SIDE + slotW * (index + 0.5), [slotW])
+	// 相对底栏左边缘的坐标，不要再加 SIDE
+	const centerOf = useCallback((index: number) => slotW * (index + 0.5), [slotW])
 
 	const lensA = useSharedValue(0)
 	const lensX = useSharedValue(centerOf(activeIndex))
@@ -80,42 +81,64 @@ export const GlassDock = ({
 		lensA.value = withSpring(1, SPRING)
 	}, [activeIndex, centerOf, lensA, lensX, startX])
 
-	const pan = useMemo(
-		() =>
-			Gesture.Pan()
-				.activateAfterLongPress(180)
-				.onStart(() => {
-					'worklet'
-					runOnJS(openLens)()
-				})
-				.onUpdate((event) => {
-					'worklet'
-					const next = Math.max(
-						SIDE + slotW * 0.5,
-						Math.min(SIDE + barW - slotW * 0.5, startX.value + event.translationX),
-					)
-					lensX.value = next
-					stretch.value = Math.min(1.35, 1 + (Math.abs(event.velocityX) / 8000) * 0.35)
-				})
-				.onEnd((event) => {
-					'worklet'
-					const next = Math.max(
-						SIDE + slotW * 0.5,
-						Math.min(SIDE + barW - slotW * 0.5, startX.value + event.translationX),
-					)
-					const raw = (next - SIDE) / slotW - 0.5
-					const idx = Math.max(0, Math.min(tabs.length - 1, Math.round(raw)))
-					lensX.value = withSpring(SIDE + slotW * (idx + 0.5), SPRING)
-					lensA.value = withSpring(0, SPRING)
-					stretch.value = withSpring(1, SPRING)
-					runOnJS(onSelect)(idx)
-				})
-				.onFinalize(() => {
-					'worklet'
-					stretch.value = withSpring(1, SPRING)
-				}),
-		[barW, lensA, lensX, onSelect, slotW, startX, stretch, tabs.length, openLens],
+	const selectIndex = useCallback(
+		(index: number) => {
+			const i = Math.max(0, Math.min(tabs.length - 1, index))
+			onSelect(i)
+		},
+		[onSelect, tabs.length],
 	)
+
+	const gesture = useMemo(() => {
+		const tap = Gesture.Tap()
+			.maxDuration(300)
+			.onEnd((event, success) => {
+				'worklet'
+				if (!success) return
+				const idx = Math.max(
+					0,
+					Math.min(tabs.length - 1, Math.floor(event.x / slotW)),
+				)
+				runOnJS(selectIndex)(idx)
+			})
+
+		const pan = Gesture.Pan()
+			.activateAfterLongPress(180)
+			.onStart(() => {
+				'worklet'
+				runOnJS(openLens)()
+			})
+			.onUpdate((event) => {
+				'worklet'
+				const next = Math.max(
+					slotW * 0.5,
+					Math.min(barW - slotW * 0.5, startX.value + event.translationX),
+				)
+				lensX.value = next
+				stretch.value = Math.min(1.35, 1 + (Math.abs(event.velocityX) / 8000) * 0.35)
+			})
+			.onEnd((event) => {
+				'worklet'
+				const next = Math.max(
+					slotW * 0.5,
+					Math.min(barW - slotW * 0.5, startX.value + event.translationX),
+				)
+				const idx = Math.max(
+					0,
+					Math.min(tabs.length - 1, Math.round(next / slotW - 0.5)),
+				)
+				lensX.value = withSpring(slotW * (idx + 0.5), SPRING)
+				lensA.value = withSpring(0, SPRING)
+				stretch.value = withSpring(1, SPRING)
+				runOnJS(selectIndex)(idx)
+			})
+			.onFinalize(() => {
+				'worklet'
+				stretch.value = withSpring(1, SPRING)
+			})
+
+		return Gesture.Exclusive(pan, tap)
+	}, [barW, lensA, lensX, openLens, selectIndex, slotW, startX, stretch, tabs.length])
 
 	const lensStyle = useAnimatedStyle(() => {
 		const a = lensA.value
@@ -139,12 +162,12 @@ export const GlassDock = ({
 	}))
 
 	return (
-		<View style={[styles.wrap, { bottom: BOTTOM }]} pointerEvents="box-none">
-			<GestureDetector gesture={pan}>
+		<View style={[styles.wrap, { bottom: BOTTOM + bottomInset }]} pointerEvents="box-none">
+			<GestureDetector gesture={gesture}>
 				<View style={[styles.bar, { width: barW }]}>
-					<BlurView intensity={70} tint={blurTint} style={StyleSheet.absoluteFill} />
+					<BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
 					<LinearGradient
-						colors={['rgba(255,255,255,0.16)', 'rgba(255,255,255,0.02)', 'rgba(255,255,255,0.08)']}
+						colors={['rgba(255,255,255,0.14)', 'rgba(255,255,255,0.02)', 'rgba(255,255,255,0.06)']}
 						start={{ x: 0, y: 0 }}
 						end={{ x: 1, y: 1 }}
 						style={StyleSheet.absoluteFill}
@@ -152,7 +175,7 @@ export const GlassDock = ({
 					/>
 					<View style={styles.rim} pointerEvents="none" />
 
-					{/* 选中胶囊 */}
+					{/* 选中胶囊：放在底栏内部，位置相对底栏左边缘 */}
 					<View
 						style={[styles.capsule, { left: centerOf(activeIndex) - CAPSULE_W / 2 }]}
 						pointerEvents="none"
@@ -162,37 +185,31 @@ export const GlassDock = ({
 						const focused = index === activeIndex
 						const color = focused ? activeColor : idleColor
 						return (
-							<Pressable
-								key={tab.key}
-								style={[styles.tab, { width: slotW }]}
-								onPress={() => onSelect(index)}
-								accessibilityRole="button"
-								accessibilityLabel={tab.label}
-							>
+							<View key={tab.key} style={[styles.tab, { width: slotW }]} pointerEvents="none">
 								<Ionicons name={focused ? tab.on : tab.off} size={22} color={color} />
 								<Text style={[styles.label, { color }]} numberOfLines={1}>
 									{tab.label}
 								</Text>
-							</Pressable>
+							</View>
 						)
 					})}
-
-					{/* 透镜 */}
-					<Animated.View style={[styles.lens, lensStyle]} pointerEvents="none">
-						<BlurView intensity={90} tint={blurTint} style={StyleSheet.absoluteFill} />
-						<LinearGradient
-							colors={['rgba(255,255,255,0.4)', 'rgba(255,255,255,0.05)', 'rgba(255,255,255,0.18)']}
-							start={{ x: 0, y: 0 }}
-							end={{ x: 1, y: 1 }}
-							style={StyleSheet.absoluteFill}
-						/>
-						<View style={styles.lensRim} pointerEvents="none" />
-						<Animated.View style={lensIconStyle}>
-							<Ionicons name={tabs[activeIndex]?.on ?? 'ellipse'} size={24} color={activeColor} />
-						</Animated.View>
-					</Animated.View>
 				</View>
 			</GestureDetector>
+
+			{/* 透镜：在底栏外面，才能上下凸出 11px 不被裁 */}
+			<Animated.View style={[styles.lens, lensStyle]} pointerEvents="none">
+				<BlurView intensity={90} tint="dark" style={StyleSheet.absoluteFill} />
+				<LinearGradient
+					colors={['rgba(255,255,255,0.4)', 'rgba(255,255,255,0.05)', 'rgba(255,255,255,0.18)']}
+					start={{ x: 0, y: 0 }}
+					end={{ x: 1, y: 1 }}
+					style={StyleSheet.absoluteFill}
+				/>
+				<View style={styles.lensRim} pointerEvents="none" />
+				<Animated.View style={lensIconStyle}>
+					<Ionicons name={tabs[activeIndex]?.on ?? 'ellipse'} size={24} color={activeColor} />
+				</Animated.View>
+			</Animated.View>
 
 			<Pressable
 				style={styles.fab}
@@ -200,9 +217,9 @@ export const GlassDock = ({
 				accessibilityRole="button"
 				accessibilityLabel="搜索"
 			>
-				<BlurView intensity={70} tint={blurTint} style={StyleSheet.absoluteFill} />
+				<BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
 				<LinearGradient
-					colors={['rgba(255,255,255,0.16)', 'rgba(255,255,255,0.02)', 'rgba(255,255,255,0.08)']}
+					colors={['rgba(255,255,255,0.14)', 'rgba(255,255,255,0.02)', 'rgba(255,255,255,0.06)']}
 					start={{ x: 0, y: 0 }}
 					end={{ x: 1, y: 1 }}
 					style={StyleSheet.absoluteFill}
@@ -228,7 +245,7 @@ const styles = StyleSheet.create({
 		borderRadius: RADIUS,
 		overflow: 'hidden',
 		flexDirection: 'row',
-		backgroundColor: 'rgba(20,20,22,0.28)',
+		backgroundColor: 'rgba(18,18,20,0.52)',
 		shadowColor: '#000',
 		shadowOpacity: 0.24,
 		shadowRadius: 20,
@@ -266,7 +283,7 @@ const styles = StyleSheet.create({
 		overflow: 'hidden',
 		alignItems: 'center',
 		justifyContent: 'center',
-		backgroundColor: 'rgba(20,20,22,0.2)',
+		backgroundColor: 'rgba(18,18,20,0.45)',
 		shadowColor: '#000',
 		shadowOpacity: 0.3,
 		shadowRadius: 24,
@@ -286,7 +303,7 @@ const styles = StyleSheet.create({
 		overflow: 'hidden',
 		alignItems: 'center',
 		justifyContent: 'center',
-		backgroundColor: 'rgba(20,20,22,0.28)',
+		backgroundColor: 'rgba(18,18,20,0.52)',
 		shadowColor: '#000',
 		shadowOpacity: 0.24,
 		shadowRadius: 20,
