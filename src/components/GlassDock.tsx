@@ -243,7 +243,14 @@ export const GlassDock = ({
 
 	return (
 		<View style={[styles.wrap, { bottom: BOTTOM + bottomInset }]} pointerEvents="box-none">
-			<View style={[styles.bar, { width: barW }]} {...panResponder.panHandlers}>
+			<View
+				style={[
+					styles.bar,
+					{ width: barW },
+					HAS_NATIVE_GLASS && { backgroundColor: 'transparent' },
+				]}
+				{...panResponder.panHandlers}
+			>
 				{HAS_NATIVE_GLASS ? (
 					<GlassView
 						glassEffectStyle="regular"
@@ -253,11 +260,15 @@ export const GlassDock = ({
 				) : (
 					<BlurView intensity={55} tint={blurTint} style={StyleSheet.absoluteFill} pointerEvents="none" />
 				)}
-				<GlassLayers radius={RADIUS} lite={HAS_NATIVE_GLASS} />
+				{!HAS_NATIVE_GLASS && <GlassLayers radius={RADIUS} />}
 
 				{/* 选中胶囊 */}
 				<View
-					style={[styles.capsule, { left: slotW * (activeIndex + 0.5) - CAPSULE_W / 2 }]}
+					style={[
+						styles.capsule,
+						{ left: slotW * (activeIndex + 0.5) - CAPSULE_W / 2 },
+						HAS_NATIVE_GLASS && { backgroundColor: 'rgba(255,255,255,0.22)' },
+					]}
 					pointerEvents="none"
 				/>
 
@@ -285,7 +296,7 @@ export const GlassDock = ({
 			</Animated.View>
 
 			<Pressable
-				style={styles.fab}
+				style={[styles.fab, HAS_NATIVE_GLASS && { backgroundColor: 'transparent' }]}
 				onPress={onSearch}
 				accessibilityRole="button"
 				accessibilityLabel="搜索"
@@ -299,7 +310,7 @@ export const GlassDock = ({
 				) : (
 					<BlurView intensity={55} tint={blurTint} style={StyleSheet.absoluteFill} pointerEvents="none" />
 				)}
-				<GlassLayers radius={FAB / 2} lite={HAS_NATIVE_GLASS} />
+				{!HAS_NATIVE_GLASS && <GlassLayers radius={FAB / 2} />}
 				<Ionicons name="search" size={22} color={idleColor} />
 			</Pressable>
 		</View>
