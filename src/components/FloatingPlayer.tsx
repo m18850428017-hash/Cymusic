@@ -6,6 +6,7 @@ import { useAppTheme, useThemeColors } from '@/hooks/useAppTheme'
 import { useLastActiveTrack } from '@/hooks/useLastActiveTrack'
 import { useDefaultStyles } from '@/styles'
 import { BlurView } from 'expo-blur'
+import { LinearGradient } from 'expo-linear-gradient'
 import * as Haptics from 'expo-haptics'
 import { useRouter } from 'expo-router'
 import React, { useCallback, useEffect, useMemo, useRef } from 'react'
@@ -66,6 +67,13 @@ export const FloatingPlayer = React.memo(({ style }: ViewProps) => {
 	return (
 		<TouchableOpacity onPress={handlePress} activeOpacity={0.9} style={[styles.container, style]}>
 			<BlurView intensity={80} tint={blurTint} style={styles.blurContainer}>
+				<LinearGradient
+					colors={['rgba(255,255,255,0.42)', 'rgba(255,255,255,0.04)', 'rgba(255,255,255,0.16)']}
+					start={{ x: 0, y: 0 }}
+					end={{ x: 1, y: 1 }}
+					style={[StyleSheet.absoluteFill, { opacity: 0.6 }]}
+					pointerEvents="none"
+				/>
 				<Animated.View style={[styles.trackArtworkContainer, artworkAnimatedStyle]}>
 					<Image
 						contentFit="cover"
@@ -109,7 +117,7 @@ const createStyles = (
 ) =>
 	StyleSheet.create({
 	container: {
-		borderRadius: 14,
+		borderRadius: 18,
 		borderCurve: 'continuous',
 		borderColor: colors.border,
 		borderWidth: StyleSheet.hairlineWidth,
