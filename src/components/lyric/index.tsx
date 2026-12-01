@@ -37,6 +37,16 @@ const fontSizeMap = {
 	3: rpx(42),
 } as Record<number, number>
 
+// 可选的歌词字体。全是 iOS 自带字体，不需要打包字体文件。
+export const LYRIC_FONTS = [
+	{ key: 'system', label: '默认（苹方）', family: undefined as string | undefined },
+	{ key: 'songti', label: '宋体', family: 'Songti SC' },
+	{ key: 'kaiti', label: '楷体', family: 'Kaiti SC' },
+	{ key: 'yuanti', label: '圆体', family: 'Yuanti SC' },
+	{ key: 'hiragino', label: '冬青黑体', family: 'Hiragino Sans GB' },
+	{ key: 'georgia', label: '衬线（英文）', family: 'Georgia' },
+]
+
 export default function Lyric(_props: IProps) {
 	void _props
 	const colors = useThemeColors()
@@ -54,12 +64,14 @@ export default function Lyric(_props: IProps) {
 	const currentLrcItem = LyricManager.useCurrentLyric()
 	// const showTranslation = PersistStatus.useValue('lyric.showTranslation', false)
 	const fontSizeKey = PersistStatus.useValue('lyric.detailFontSize', 1)
-	const fontSizeStyle = useMemo(
-		() => ({
+	const fontFamilyKey = PersistStatus.useValue('lyric.fontFamily', 'system')
+	const fontSizeStyle = useMemo(() => {
+		const font = LYRIC_FONTS.find((item) => item.key === fontFamilyKey) || LYRIC_FONTS[0]
+		return {
 			fontSize: fontSizeMap[fontSizeKey!],
-		}),
-		[fontSizeKey],
-	)
+			...(font.family ? { fontFamily: font.family } : {}),
+		}
+	}, [fontSizeKey, fontFamilyKey])
 
 	const [draggingIndex, setDraggingIndex] = useDelayFalsy<number | undefined>(undefined, 2000)
 	const playing = useIsPlaying()
@@ -240,13 +252,14 @@ export default function Lyric(_props: IProps) {
 				index={index}
 				text={item.lrc}
 				fontSize={fontSizeStyle.fontSize}
+				fontFamily={fontSizeStyle.fontFamily}
 				onLayout={handleLyricItemLayout}
 				light={draggingIndex === index}
 				highlight={currentLrcItem?.index === index}
 				onPress={() => handleLyricItemPress(index)}
 			/>
 		)
-	}, [fontSizeStyle.fontSize, handleLyricItemLayout, draggingIndex, currentLrcItem?.index, handleLyricItemPress])
+	}, [fontSizeStyle.fontSize, fontSizeStyle.fontFamily, handleLyricItemLayout, draggingIndex, currentLrcItem?.index, handleLyricItemPress])
 
 	return (
 		<>

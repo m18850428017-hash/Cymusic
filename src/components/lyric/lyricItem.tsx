@@ -15,12 +15,14 @@ interface ILyricItemComponentProps {
 	text?: string
 	// 字体大小
 	fontSize?: number
+	// 字体
+	fontFamily?: string
 	onPress: () => Promise<void>
 	onLayout?: (index: number, height: number) => void
 }
 
 function _LyricItemComponent(props: ILyricItemComponentProps) {
-	const { highlight, text, onLayout, index, fontSize, onPress } = props
+	const { highlight, text, onLayout, index, fontSize, fontFamily, onPress } = props
 	const colors = useThemeColors()
 	const lyricStyles = useMemo(() => createStyles(colors), [colors])
 	const animatedOpacity = useRef(new Animated.Value(0)).current
@@ -68,6 +70,7 @@ function _LyricItemComponent(props: ILyricItemComponentProps) {
 						lyricStyles.item,
 						{
 							fontSize: fontSize || rpx(28),
+							fontFamily,
 						},
 						highlight
 							? [
@@ -94,7 +97,8 @@ const LyricItemComponent = memo(
 		prev.highlight === curr.highlight &&
 		prev.text === curr.text &&
 		prev.index === curr.index &&
-		prev.fontSize === curr.fontSize,
+		prev.fontSize === curr.fontSize &&
+		prev.fontFamily === curr.fontFamily,
 )
 
 export default LyricItemComponent
