@@ -1,0 +1,21 @@
+name: Runner probe
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-15]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Report runner
+        run: |
+          uname -a
+          sw_vers || true
+          echo "--- Xcode ---"
+          xcodebuild -version || true
+          echo "--- installed ---"
+          ls /Applications | grep -i xcode || true
