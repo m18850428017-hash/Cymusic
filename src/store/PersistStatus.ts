@@ -28,6 +28,8 @@ interface IPersistConfig {
 	'lyric.customFonts': { key: string; label: string; uri: string }[]
 	'lyric.delaySeconds': number
 	'app.logo': 'Default' | 'Logo1'
+	// 底栏样式：lens = 我们的放大镜版，beans = 仿 Beans 的毛玻璃胶囊
+	'app.dockStyle': 'lens' | 'beans'
 	//歌单
 	'music.playLists': IMusic.PlayList[]
 	//音源
