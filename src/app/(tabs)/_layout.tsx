@@ -1,7 +1,7 @@
 import { FloatingPlayer } from '@/components/FloatingPlayer'
 import { BeansDock } from '@/components/BeansDock'
 import { DockTab, GlassDock } from '@/components/GlassDock'
-import PersistStatus from '@/store/PersistStatus'
+import { DOCK_VARIANT } from '@/config/dock'
 import { useAppTheme } from '@/hooks/useAppTheme'
 import i18n from '@/utils/i18n'
 import { useRouter } from 'expo-router'
@@ -23,7 +23,6 @@ function DockBar({ state, navigation }: any) {
 	const { blurTint, colors, isDark } = useAppTheme()
 	const router = useRouter()
 	const { bottom } = useSafeAreaInsets()
-	const dockStyle = PersistStatus.useValue('app.dockStyle', 'lens') ?? 'lens'
 
 	const activeName = state.routes[state.index]?.name
 	const activeIndex = Math.max(
@@ -38,18 +37,13 @@ function DockBar({ state, navigation }: any) {
 		off: tab.off,
 	}))
 
-	const toggleDockStyle = () => {
-		PersistStatus.set('app.dockStyle', dockStyle === 'lens' ? 'beans' : 'lens')
-	}
-
-	if (dockStyle === 'beans') {
+	if (DOCK_VARIANT === 'beans') {
 		return (
 			<BeansDock
 				tabs={tabs}
 				activeIndex={activeIndex}
 				onSelect={(index) => navigation.navigate(tabs[index].key)}
 				onSearch={() => router.navigate('/search')}
-				onToggleVariant={toggleDockStyle}
 				activeColor={colors.primary}
 				idleColor={colors.textMuted}
 				isDark={isDark}
@@ -64,7 +58,6 @@ function DockBar({ state, navigation }: any) {
 			activeIndex={activeIndex}
 			onSelect={(index) => navigation.navigate(tabs[index].key)}
 			onSearch={() => router.navigate('/search')}
-			onToggleVariant={toggleDockStyle}
 			blurTint={blurTint}
 			activeColor={colors.primary}
 			idleColor={colors.textMuted}
