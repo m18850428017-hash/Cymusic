@@ -29,6 +29,7 @@ const CAPSULE_H = 50
 const LENS_W = 92
 const LENS_H = 76
 const REVEAL_MS = 60
+const LENS_SCALE = 1.3
 // iOS 26+ 才有系统级液态玻璃
 const HAS_NATIVE_GLASS =
 	Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 26
@@ -121,6 +122,36 @@ const GlassLayers = ({
 			}}
 		/>
 	</View>
+)
+
+/** 底栏内容（图标+文字），透镜里会复制一份并放大 */
+const DockTabs = ({
+	tabs,
+	activeIndex,
+	slotW,
+	activeColor,
+	idleColor,
+}: {
+	tabs: DockTab[]
+	activeIndex: number
+	slotW: number
+	activeColor: string
+	idleColor: string
+}) => (
+	<>
+		{tabs.map((tab, index) => {
+			const focused = index === activeIndex
+			const color = focused ? activeColor : idleColor
+			return (
+				<View key={tab.key} style={[styles.tab, { width: slotW }]} pointerEvents="none">
+					<Ionicons name={focused ? tab.on : tab.off} size={22} color={color} />
+					<Text style={[styles.label, { color }]} numberOfLines={1}>
+						{tab.label}
+					</Text>
+				</View>
+			)
+		})}
+	</>
 )
 
 export const GlassDock = ({
@@ -237,9 +268,18 @@ export const GlassDock = ({
 		}
 	})
 
-	const lensIconStyle = useAnimatedStyle(() => ({
-		transform: [{ scale: 1 + lensA.value * 0.3 }],
-	}))
+	// 让「底栏复制品」跟着手指走：把手指所在的点送到透镜中心
+	const lensShiftStyle = useAnimatedStyle(() => {
+		const a = lensA.value
+		const w = CAPSULE_W + (LENS_W - CAPSULE_W) * a
+		const h = CAPSULE_H + (LENS_H - CAPSULE_H) * a
+		return {
+			transform: [
+				{ translateX: w / 2 - lensX.value * LENS_SCALE },
+				{ translateY: (h - BAR_H * LENS_SCALE) / 2 },
+			],
+		}
+	})
 
 	return (
 		<View style={[styles.wrap, { bottom: BOTTOM + bottomInset }]} pointerEvents="box-none">
@@ -272,35 +312,47 @@ export const GlassDock = ({
 					pointerEvents="none"
 				/>
 
-				{tabs.map((tab, index) => {
-					const focused = index === activeIndex
-					const color = focused ? activeColor : idleColor
-					return (
-						<View key={tab.key} style={[styles.tab, { width: slotW }]} pointerEvents="none">
-							<Ionicons name={focused ? tab.on : tab.off} size={22} color={color} />
-							<Text style={[styles.label, { color }]} numberOfLines={1}>
-								{tab.label}
-							</Text>
-						</View>
-					)
-				})}
+				<DockTabs
+					tabs={tabs}
+					activeIndex={activeIndex}
+					slotW={slotW}
+					activeColor={activeColor}
+					idleColor={idleColor}
+				/>
 			</View>
 
 			{/* 透镜：在底栏外面，上下各凸 11 */}
 			<Animated.View style={[styles.lens, lensStyle]} pointerEvents="none">
 				<BlurView intensity={35} tint={blurTint} style={StyleSheet.absoluteFill} pointerEvents="none" />
-				{/* 透镜高光：只留顶部一线，其余保持透明 */}
+				{/* 透镜里放大后的底栏内容 */}
+				<Animated.View style={lensShiftStyle} pointerEvents="none">
+					<View
+						style={{
+							width: barW,
+							height: BAR_H,
+							flexDirection: 'row',
+							transform: [{ scale: LENS_SCALE }],
+							transformOrigin: '0 0',
+						}}
+					>
+						<DockTabs
+							tabs={tabs}
+							activeIndex={activeIndex}
+							slotW={slotW}
+							activeColor={activeColor}
+							idleColor={idleColor}
+						/>
+					</View>
+				</Animated.View>
+				{/* 玻璃高光与描边 */}
 				<LinearGradient
-					colors={['rgba(255,255,255,0.22)', 'rgba(255,255,255,0.02)', 'rgba(255,255,255,0.06)']}
+					colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0.01)', 'rgba(255,255,255,0.05)']}
 					start={{ x: 0.5, y: 0 }}
 					end={{ x: 0.5, y: 1 }}
 					style={[StyleSheet.absoluteFillObject, { borderRadius: LENS_H / 2 }]}
 					pointerEvents="none"
 				/>
 				<View style={styles.lensRing} pointerEvents="none" />
-				<Animated.View style={lensIconStyle}>
-					<Ionicons name={tabs[activeIndex]?.on ?? 'ellipse'} size={24} color={activeColor} />
-				</Animated.View>
 			</Animated.View>
 
 			<Pressable
