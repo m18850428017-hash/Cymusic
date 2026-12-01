@@ -2,30 +2,19 @@ import { Ionicons } from '@expo/vector-icons'
 import { BlurView } from 'expo-blur'
 import { LinearGradient } from 'expo-linear-gradient'
 import React, { useCallback, useMemo, useRef } from 'react'
-import {
-	Dimensions,
-	PanResponder,
-	Pressable,
-	StyleSheet,
-	Text,
-	View,
-} from 'react-native'
-import Animated, {
-	useAnimatedStyle,
-	useSharedValue,
-	withSpring,
-} from 'react-native-reanimated'
+import { Dimensions, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 
 /**
  * 悬浮液态玻璃底栏
  *
  * - 底栏：高 62、圆角 31、左右 18、离底 20（+ 安全区）
  * - 选中项后面 64×50 浅色胶囊
- * - 长按 200ms → 胶囊弹成 96×84 透镜（放在底栏外层，不会被裁）
- * - 拖动跟手，松手吸附最近项再缩回
+ * - 手指按下 60ms 或一移动 → 弹出 96×84 透镜（在底栏外层，不被裁）
+ * - 拖动跟手，松手吸附最近项
  *
- * 手势用 RN 的 PanResponder：不依赖 GestureHandlerRootView，
- * 在 react-navigation 的自定义 tabBar 里也能稳定拿到触摸。
+ * 玻璃质感：BlurView + 伪液态玻璃分层（镜面高光 / 左右色散 / 顶边厚度 / 内反光）。
+ * 真正的折射（背景弯折）需要着色器采样背景，这里没有做。
  */
 
 const BAR_H = 62
@@ -60,6 +49,63 @@ type Props = {
 	idleColor: string
 	bottomInset?: number
 }
+
+/** 伪液态玻璃分层：镜面高光 + 边缘色散 + 顶边厚度 + 内反光 */
+const GlassLayers = ({ radius, strong = false }: { radius: number; strong?: boolean }) => (
+	<View style={[StyleSheet.absoluteFillObject, { borderRadius: radius, overflow: 'hidden' }]} pointerEvents="none">
+		{/* 垂直镜面高光 */}
+		<LinearGradient
+			colors={[
+				'rgba(255,255,255,0.60)',
+				'rgba(255,255,255,0.16)',
+				'rgba(255,255,255,0.03)',
+				'rgba(255,255,255,0.12)',
+			]}
+			locations={[0, 0.2, 0.6, 1]}
+			start={{ x: 0.5, y: 0 }}
+			end={{ x: 0.5, y: 1 }}
+			style={StyleSheet.absoluteFillObject}
+		/>
+		{/* 左右色散：玻璃弧面把光拆成红/蓝 */}
+		<LinearGradient
+			colors={['rgba(255,90,130,0.32)', 'rgba(255,255,255,0)', 'rgba(90,160,255,0.32)']}
+			start={{ x: 0, y: 0 }}
+			end={{ x: 0, y: 1 }}
+			style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 2.5 }}
+		/>
+		<LinearGradient
+			colors={['rgba(90,160,255,0.32)', 'rgba(255,255,255,0)', 'rgba(255,90,130,0.32)']}
+			start={{ x: 0, y: 0 }}
+			end={{ x: 0, y: 1 }}
+			style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 2.5 }}
+		/>
+		{/* 顶边厚度 */}
+		<View
+			style={{
+				position: 'absolute',
+				left: radius * 0.55,
+				right: radius * 0.55,
+				top: 0.5,
+				height: 1,
+				borderRadius: 1,
+				backgroundColor: strong ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.85)',
+			}}
+		/>
+		{/* 内反光 */}
+		<View
+			style={{
+				position: 'absolute',
+				left: 0,
+				right: 0,
+				top: 0,
+				bottom: 0,
+				borderRadius: radius,
+				borderWidth: 1,
+				borderColor: strong ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.35)',
+			}}
+		/>
+	</View>
+)
 
 export const GlassDock = ({
 	tabs,
@@ -117,13 +163,11 @@ export const GlassDock = ({
 					baseXRef.current = clampX(x)
 					lensX.value = baseXRef.current
 					if (timerRef.current) clearTimeout(timerRef.current)
-					// 按下 60ms 就亮出来；只要手指一动，move 里会立刻亮
 					timerRef.current = setTimeout(() => {
 						openLens(downXRef.current)
 					}, REVEAL_MS)
 				},
 				onPanResponderMove: (_event, gesture) => {
-					// 一移动就立刻进入拖动，不等计时器
 					if (!openRef.current && Math.abs(gesture.dx) > 3) {
 						if (timerRef.current) clearTimeout(timerRef.current)
 						openLens(downXRef.current)
@@ -131,10 +175,7 @@ export const GlassDock = ({
 					if (!openRef.current) return
 					const next = clampX(baseXRef.current + gesture.dx)
 					lensX.value = next
-					stretch.value = Math.min(
-						1.35,
-						1 + (Math.abs(gesture.vx) / 8) * 0.35,
-					)
+					stretch.value = Math.min(1.35, 1 + (Math.abs(gesture.vx) / 8) * 0.35)
 				},
 				onPanResponderRelease: (_event, gesture) => {
 					if (timerRef.current) clearTimeout(timerRef.current)
@@ -188,14 +229,7 @@ export const GlassDock = ({
 		<View style={[styles.wrap, { bottom: BOTTOM + bottomInset }]} pointerEvents="box-none">
 			<View style={[styles.bar, { width: barW }]} {...panResponder.panHandlers}>
 				<BlurView intensity={55} tint={blurTint} style={StyleSheet.absoluteFill} pointerEvents="none" />
-				<LinearGradient
-					colors={['rgba(255,255,255,0.34)', 'rgba(255,255,255,0.10)', 'rgba(255,255,255,0.22)']}
-					start={{ x: 0, y: 0 }}
-					end={{ x: 1, y: 1 }}
-					style={StyleSheet.absoluteFill}
-					pointerEvents="none"
-				/>
-				<View style={styles.rim} pointerEvents="none" />
+				<GlassLayers radius={RADIUS} />
 
 				{/* 选中胶囊 */}
 				<View
@@ -220,14 +254,7 @@ export const GlassDock = ({
 			{/* 透镜：在底栏外面，上下各凸 11 */}
 			<Animated.View style={[styles.lens, lensStyle]} pointerEvents="none">
 				<BlurView intensity={80} tint={blurTint} style={StyleSheet.absoluteFill} pointerEvents="none" />
-				<LinearGradient
-					colors={['rgba(255,255,255,0.5)', 'rgba(255,255,255,0.12)', 'rgba(255,255,255,0.3)']}
-					start={{ x: 0, y: 0 }}
-					end={{ x: 1, y: 1 }}
-					style={StyleSheet.absoluteFill}
-					pointerEvents="none"
-				/>
-				<View style={styles.lensRim} pointerEvents="none" />
+				<GlassLayers radius={LENS_H / 2} strong />
 				<Animated.View style={lensIconStyle}>
 					<Ionicons name={tabs[activeIndex]?.on ?? 'ellipse'} size={24} color={activeColor} />
 				</Animated.View>
@@ -240,14 +267,7 @@ export const GlassDock = ({
 				accessibilityLabel="搜索"
 			>
 				<BlurView intensity={55} tint={blurTint} style={StyleSheet.absoluteFill} pointerEvents="none" />
-				<LinearGradient
-					colors={['rgba(255,255,255,0.34)', 'rgba(255,255,255,0.10)', 'rgba(255,255,255,0.22)']}
-					start={{ x: 0, y: 0 }}
-					end={{ x: 1, y: 1 }}
-					style={StyleSheet.absoluteFill}
-					pointerEvents="none"
-				/>
-				<View style={styles.rim} pointerEvents="none" />
+				<GlassLayers radius={FAB / 2} />
 				<Ionicons name="search" size={22} color={idleColor} />
 			</Pressable>
 		</View>
@@ -275,12 +295,6 @@ const styles = StyleSheet.create({
 		shadowOffset: { width: 0, height: 8 },
 		elevation: 8,
 	},
-	rim: {
-		...StyleSheet.absoluteFillObject,
-		borderRadius: RADIUS,
-		borderWidth: StyleSheet.hairlineWidth,
-		borderColor: 'rgba(255,255,255,0.65)',
-	},
 	capsule: {
 		position: 'absolute',
 		top: (BAR_H - CAPSULE_H) / 2,
@@ -306,18 +320,12 @@ const styles = StyleSheet.create({
 		overflow: 'hidden',
 		alignItems: 'center',
 		justifyContent: 'center',
-		backgroundColor: 'rgba(255,255,255,0.2)',
+		backgroundColor: 'rgba(255,255,255,0.22)',
 		shadowColor: '#000',
 		shadowOpacity: 0.22,
 		shadowRadius: 22,
 		shadowOffset: { width: 0, height: 10 },
 		elevation: 12,
-	},
-	lensRim: {
-		...StyleSheet.absoluteFillObject,
-		borderRadius: LENS_H / 2,
-		borderWidth: StyleSheet.hairlineWidth,
-		borderColor: 'rgba(255,255,255,0.8)',
 	},
 	fab: {
 		width: FAB,
