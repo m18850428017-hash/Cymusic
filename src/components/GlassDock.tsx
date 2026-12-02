@@ -3,9 +3,15 @@ import { Canvas } from '@shopify/react-native-skia'
 import { BlurView } from 'expo-blur'
 import { GlassView } from 'expo-glass-effect'
 import { LinearGradient } from 'expo-linear-gradient'
-import React, { useCallback, useMemo, useRef } from 'react'
+import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { Dimensions, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
+import Animated, {
+	runOnJS,
+	useAnimatedReaction,
+	useAnimatedStyle,
+	useSharedValue,
+	withSpring,
+} from 'react-native-reanimated'
 
 /**
  * 悬浮液态玻璃底栏
@@ -204,6 +210,8 @@ export const GlassDock = ({
 	const panResponder = useMemo(
 		() =>
 			PanResponder.create({
+				onStartShouldSetPanResponderCapture: () => true,
+				onMoveShouldSetPanResponderCapture: () => true,
 				onStartShouldSetPanResponder: () => true,
 				onMoveShouldSetPanResponder: () => true,
 				onPanResponderTerminationRequest: () => false,
@@ -254,6 +262,11 @@ export const GlassDock = ({
 		[clampX, closeLens, lensX, onSelect, openLens, slotW, stretch, tabs.length],
 	)
 
+	const lensIconStyle = useAnimatedStyle(() => ({
+		transform: [{ scale: 1 + lensA.value * 0.25 }],
+		opacity: lensA.value,
+	}))
+
 	const lensStyle = useAnimatedStyle(() => {
 		const a = lensA.value
 		const w = CAPSULE_W + (LENS_W - CAPSULE_W) * a
@@ -271,18 +284,20 @@ export const GlassDock = ({
 		}
 	})
 
-	// 让「底栏复制品」跟着手指走：把手指所在的点送到透镜中心
-	const lensShiftStyle = useAnimatedStyle(() => {
-		const a = lensA.value
-		const w = CAPSULE_W + (LENS_W - CAPSULE_W) * a
-		const h = CAPSULE_H + (LENS_H - CAPSULE_H) * a
-		return {
-			transform: [
-				{ translateX: w / 2 - lensX.value * LENS_SCALE },
-				{ translateY: (h - BAR_H * LENS_SCALE) / 2 },
-			],
-		}
-	})
+	// 透镜里只显示手指正下方那个 tab 的图标（用下标驱动，避免错位）
+	const [lensIndex, setLensIndex] = useState(activeIndex)
+	useAnimatedReaction(
+		() => {
+			const raw = Math.floor(lensX.value / slotW)
+			return Math.max(0, Math.min(tabs.length - 1, raw))
+		},
+		(idx, prev) => {
+			if (idx !== prev) {
+				runOnJS(setLensIndex)(idx)
+			}
+		},
+		[lensX, slotW, tabs.length],
+	)
 
 	return (
 		<View style={[styles.wrap, { bottom: BOTTOM + bottomInset }]} pointerEvents="box-none">
@@ -329,25 +344,13 @@ export const GlassDock = ({
 			{/* 透镜：在底栏外面，上下各凸 11 */}
 			<Animated.View style={[styles.lens, lensStyle]} pointerEvents="none">
 				<BlurView intensity={35} tint={blurTint} style={StyleSheet.absoluteFill} pointerEvents="none" />
-				{/* 透镜里放大后的底栏内容 */}
-				<Animated.View style={lensShiftStyle} pointerEvents="none">
-					<View
-						style={{
-							width: barW,
-							height: BAR_H,
-							flexDirection: 'row',
-							transform: [{ scale: LENS_SCALE }],
-							transformOrigin: '0 0',
-						}}
-					>
-						<DockTabs
-							tabs={tabs}
-							activeIndex={activeIndex}
-							slotW={slotW}
-							activeColor={activeColor}
-							idleColor={idleColor}
-						/>
-					</View>
+				{/* 手指下那个 tab 的图标，随拖动切换 */}
+				<Animated.View style={lensIconStyle} pointerEvents="none">
+					<Ionicons
+						name={tabs[lensIndex]?.on ?? tabs[activeIndex]?.on ?? 'ellipse'}
+						size={26}
+						color={activeColor}
+					/>
 				</Animated.View>
 				{/* 玻璃高光与描边 */}
 				<LinearGradient
