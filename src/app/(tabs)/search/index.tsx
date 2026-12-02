@@ -30,6 +30,7 @@ const SearchlistsScreen = () => {
 	const [page, setPage] = useState(1)
 	const [isLoading, setIsLoading] = useState(false)
 	const [hasMore, setHasMore] = useState(true)
+	const [hasError, setHasError] = useState(false)
 	const searchRequestRef = useRef(0)
 	const [searchType, setSearchType] = useState<SearchType>('songs')
 	const slideAnim = useRef(new Animated.Value(0)).current
@@ -49,6 +50,7 @@ const SearchlistsScreen = () => {
 			const requestId = ++searchRequestRef.current
 			setIsLoading(true)
 
+			setHasError(false)
 			try {
 				const { data, hasMore: moreResults } = await searchAll(search, currentPage, searchType)
 
@@ -64,6 +66,9 @@ const SearchlistsScreen = () => {
 				}
 			} catch (error) {
 				console.error('Error fetching search results:', error)
+				if (requestId === searchRequestRef.current) {
+					setHasError(true)
+				}
 			} finally {
 				if (requestId === searchRequestRef.current) {
 					setIsLoading(false)
@@ -154,6 +159,17 @@ const SearchlistsScreen = () => {
 						</Pressable>
 					</View>
 				</View>
+				{hasError ? (
+					<View style={styles.errorContainer}>
+						<Text style={styles.errorText}>搜索服务暂时不可用</Text>
+						<Pressable
+							style={styles.retryButton}
+							onPress={() => fetchSearchResults(1)}
+						>
+							<Text style={styles.retryText}>重试</Text>
+						</Pressable>
+					</View>
+				) : null}
 				<SearchList
 					tracks={searchResults}
 					id={'search'}
@@ -223,6 +239,26 @@ const createStyles = (colors: ThemeColors) =>
 	activeSegmentText: {
 		color: colors.primary,
 		fontWeight: '500',
+	},
+	errorContainer: {
+		alignItems: 'center',
+		paddingVertical: 16,
+		gap: 10,
+	},
+	errorText: {
+		fontSize: 14,
+		color: colors.textMuted,
+	},
+	retryButton: {
+		paddingHorizontal: 18,
+		paddingVertical: 8,
+		borderRadius: 14,
+		backgroundColor: colors.surfaceMuted,
+	},
+	retryText: {
+		fontSize: 14,
+		fontWeight: '600',
+		color: colors.primary,
 	},
 	})
 
