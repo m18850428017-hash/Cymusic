@@ -386,6 +386,60 @@ export async function getPlayListFromQ(playListID: string) {
 	}
 }
 
+// 网易云歌单导入
+export async function getPlayListFromNetease(playListID: string) {
+	const url = `https://music.163.com/api/v6/playlist/detail?id=${playListID}&n=1000&s=0`
+	try {
+		const response = await fetch(url, {
+			headers: {
+				Referer: 'https://music.163.com/',
+				'User-Agent':
+					'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+				Cookie: 'appver=2.0.2',
+			},
+		})
+		if (!response.ok) {
+			throw new Error(`netease ${response.status}`)
+		}
+		const data = await response.json()
+		const playlist = data?.playlist
+		if (!playlist) {
+			throw new Error('Invalid data structure')
+		}
+
+		const tracks = playlist.tracks ?? []
+		const formattedSongs = tracks.map((item: any) => ({
+			artist: item.ar?.[0]?.name ?? 'Unknown Artist',
+			title: item.name ?? 'Untitled Song',
+			album: item.al?.name ?? 'Unknown Album',
+			id: String(item.id ?? ''),
+			artwork: (item.al?.picUrl ?? '').replace(/^http:/, 'https:'),
+			singerImg: '',
+			url: 'Unknown',
+			genre: 'Unknown Genre',
+			date: 'Unknown Release Date',
+			duration: item.dt ? Math.round(item.dt / 1000) : 0,
+		}))
+
+		return {
+			success: true,
+			id: playListID,
+			platform: '网易云',
+			artist: playlist.creator?.nickname ?? '网易云',
+			name: playlist.name ?? '未知歌单',
+			artwork: String(playlist.coverImgUrl ?? '').replace(/^http:/, 'https:'),
+			title: playlist.name ?? '未知歌单',
+			songs: formattedSongs,
+		}
+	} catch (error) {
+		logError('Error fetching netease playlist:', error)
+		return {
+			success: false,
+			error: error instanceof Error ? error.message : String(error),
+		}
+	}
+}
+
 interface Album {
 	album_mid: string
 	album_name: string
