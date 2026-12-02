@@ -6,11 +6,19 @@ import { useAppTheme, useThemeColors } from '@/hooks/useAppTheme'
 import { useLastActiveTrack } from '@/hooks/useLastActiveTrack'
 import { useDefaultStyles } from '@/styles'
 import { BlurView } from 'expo-blur'
+import { GlassView } from 'expo-glass-effect'
 import { LinearGradient } from 'expo-linear-gradient'
 import * as Haptics from 'expo-haptics'
 import { useRouter } from 'expo-router'
 import React, { useCallback, useEffect, useMemo, useRef } from 'react'
-import { ActivityIndicator, StyleSheet, TouchableOpacity, View, ViewProps } from 'react-native'
+import {
+	ActivityIndicator,
+	Platform,
+	StyleSheet,
+	TouchableOpacity,
+	View,
+	ViewProps,
+} from 'react-native'
 import { Image } from 'expo-image'
 import Animated, {
 	useAnimatedStyle,
@@ -30,6 +38,9 @@ const ProgressIndicator = React.memo(() => {
 		</View>
 	)
 })
+
+const HAS_NATIVE_GLASS =
+	Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 26
 
 export const FloatingPlayer = React.memo(({ style }: ViewProps) => {
 	const { blurTint } = useAppTheme()
@@ -64,49 +75,54 @@ export const FloatingPlayer = React.memo(({ style }: ViewProps) => {
 
 	if (!displayedTrack) return null
 
+	const content = (
+		<>
+			<Animated.View style={[styles.trackArtworkContainer, artworkAnimatedStyle]}>
+				<Image
+					contentFit="cover"
+					cachePolicy="memory-disk"
+					recyclingKey={displayedTrack.artwork ?? unknownTrackImageUri ?? 'missing-artwork'}
+					source={{
+						uri: displayedTrack.artwork ?? unknownTrackImageUri,
+					}}
+					style={StyleSheet.absoluteFill}
+				/>
+			</Animated.View>
+
+			<View style={styles.trackTitleContainer}>
+				<MovingText
+					style={styles.trackTitle}
+					text={displayedTrack.title ?? ''}
+					animationThreshold={20}
+				/>
+			</View>
+
+			<View style={styles.trackControlsContainer}>
+				{isTrackSourceLoading ? (
+					<View style={styles.loadingIndicatorContainer}>
+						<ActivityIndicator size="small" color={colors.text} />
+					</View>
+				) : (
+					<PlayPauseButton iconSize={24} />
+				)}
+				<SkipToNextButton iconSize={22} disabled={isTrackSourceLoading} />
+			</View>
+
+			{!isTrackSourceLoading && <ProgressIndicator />}
+		</>
+	)
+
 	return (
 		<TouchableOpacity onPress={handlePress} activeOpacity={0.9} style={[styles.container, style]}>
-			<BlurView intensity={80} tint={blurTint} style={styles.blurContainer}>
-				<LinearGradient
-					colors={['rgba(255,255,255,0.42)', 'rgba(255,255,255,0.04)', 'rgba(255,255,255,0.16)']}
-					start={{ x: 0, y: 0 }}
-					end={{ x: 1, y: 1 }}
-					style={[StyleSheet.absoluteFill, { opacity: 0.6 }]}
-					pointerEvents="none"
-				/>
-				<Animated.View style={[styles.trackArtworkContainer, artworkAnimatedStyle]}>
-					<Image
-						contentFit="cover"
-						cachePolicy="memory-disk"
-						recyclingKey={displayedTrack.artwork ?? unknownTrackImageUri ?? 'missing-artwork'}
-						source={{
-							uri: displayedTrack.artwork ?? unknownTrackImageUri,
-						}}
-						style={StyleSheet.absoluteFill}
-					/>
-				</Animated.View>
-
-				<View style={styles.trackTitleContainer}>
-					<MovingText
-						style={styles.trackTitle}
-						text={displayedTrack.title ?? ''}
-						animationThreshold={20}
-					/>
-				</View>
-
-				<View style={styles.trackControlsContainer}>
-					{isTrackSourceLoading ? (
-						<View style={styles.loadingIndicatorContainer}>
-							<ActivityIndicator size="small" color={colors.text} />
-						</View>
-					) : (
-						<PlayPauseButton iconSize={24} />
-					)}
-					<SkipToNextButton iconSize={22} disabled={isTrackSourceLoading} />
-				</View>
-
-				{!isTrackSourceLoading && <ProgressIndicator />}
-			</BlurView>
+			{HAS_NATIVE_GLASS ? (
+				<GlassView glassEffectStyle="clear" style={styles.blurContainer}>
+					{content}
+				</GlassView>
+			) : (
+				<BlurView intensity={80} tint={blurTint} style={styles.blurContainer}>
+					{content}
+				</BlurView>
+			)}
 		</TouchableOpacity>
 	)
 })
@@ -118,9 +134,14 @@ const createStyles = (
 	StyleSheet.create({
 	container: {
 		borderRadius: 18,
+		shadowColor: '#000',
+		shadowOpacity: 0.12,
+		shadowRadius: 12,
+		shadowOffset: { width: 0, height: 4 },
+		elevation: 6,
 		borderCurve: 'continuous',
-		borderColor: colors.border,
-		borderWidth: StyleSheet.hairlineWidth,
+		borderColor: 'rgba(255,255,255,0.20)',
+		borderWidth: 0.5,
 		overflow: 'hidden',
 	},
 	blurContainer: {
