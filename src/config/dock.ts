@@ -6,4 +6,4 @@
  *
  * 想出 beans 的包：把这里改成 'beans'，构建一次，再改回 'lens'。
  */
-export const DOCK_VARIANT: 'lens' | 'beans' = 'beans'
+export const DOCK_VARIANT: 'lens' | 'beans' = 'lens'
