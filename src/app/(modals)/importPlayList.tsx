@@ -2,7 +2,7 @@ import { unknownTrackImageUri } from '@/constants/images'
 import { ThemeColors, screenPadding } from '@/constants/tokens'
 import { logError } from '@/helpers/logger'
 import myTrackPlayer from '@/helpers/trackPlayerIndex'
-import { getPlayListFromQ } from '@/helpers/userApi/getMusicSource'
+import { getPlayListFromNetease, getPlayListFromQ } from '@/helpers/userApi/getMusicSource'
 import { useThemeColors } from '@/hooks/useAppTheme'
 import { useDefaultStyles } from '@/styles'
 import { Ionicons } from '@expo/vector-icons'
@@ -87,11 +87,26 @@ const ImportPlayList = () => {
 		setIsLoading(true)
 		setError(null)
 		try {
-			if (!playlistUrl.includes('id=')) throw new Error('链接格式不正确')
 			if (!playlistUrl) throw new Error('链接不能为空')
-			// 发起实际的网络请求
 			const match = playlistUrl.match(/[?&]id=(\d+)/)
-			const response = await getPlayListFromQ(match ? match[1] : null)
+			let listId = match ? match[1] : null
+			if (!listId) {
+				// 短链（如 163cn.tv/xxx）先跟随跳转，拿到真实链接再取 id
+				try {
+					const res = await fetch(playlistUrl)
+					const finalUrl = res.url || ''
+					const m2 = finalUrl.match(/[?&]id=(\d+)/)
+					listId = m2 ? m2[1] : null
+				} catch {
+					listId = null
+				}
+			}
+			if (!listId) throw new Error('链接格式不正确')
+			// 网易云（music.163.com / 163cn.tv 分享）还是 QQ
+			const isNetease = /163\.cn|music\.163\.com|netease|网易/i.test(playlistUrl)
+			const response = isNetease
+				? await getPlayListFromNetease(listId)
+				: await getPlayListFromQ(listId)
 			// 设置数据
 			// console.log(JSON.stringify(response) + '12312312')
 			const processedResponse: any = {
@@ -198,7 +213,7 @@ const ImportPlayList = () => {
 									style={styles.input}
 									value={playlistUrl}
 									onChangeText={setPlaylistUrl}
-									placeholder='🔗输入企鹅音乐歌单链接要有"id="字样'
+									placeholder='🔗 粘贴网易云 / QQ 歌单链接（带 id=）'
 									placeholderTextColor={colors.placeholder}
 									autoCapitalize="none"
 									autoCorrect={false}
