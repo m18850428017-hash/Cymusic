@@ -107,8 +107,10 @@ const ImportPlayList = () => {
 			const response = isNetease
 				? await getPlayListFromNetease(listId)
 				: await getPlayListFromQ(listId)
+			if ((response as any).success === false) {
+				throw new Error((response as any).error || '获取歌单失败')
+			}
 			// 设置数据
-			// console.log(JSON.stringify(response) + '12312312')
 			const processedResponse: any = {
 				...response,
 				title: response.title || response.name || '未知歌单', // 如果 title 为空，使用 name
@@ -117,7 +119,7 @@ const ImportPlayList = () => {
 			myTrackPlayer.addPlayLists(processedResponse as IMusic.PlayList)
 			router.dismiss()
 		} catch (err) {
-			setError('导入失败，请检查链接是否正确')
+			setError(err instanceof Error && err.message ? `导入失败：${err.message}` : '导入失败，请检查链接是否正确')
 			// myTrackPlayer.deletePlayLists('7570659434')
 			logError('导入错误:', err)
 		} finally {
